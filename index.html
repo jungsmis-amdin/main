@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>벽돌 쌓기 - 명예의 전당</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(to bottom, #87CEEB, #E0F6FF);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 100%;
+        }
+        #score-container {
+            position: absolute;
+            top: 10%;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #score {
+            font-size: 80px;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+        }
+        #high-score {
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 6px 15px;
+            border-radius: 20px;
+            margin-top: 5px;
+        }
+        #msg {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 85%;
+            max-width: 320px;
+            text-align: center;
+            display: none;
+            background: rgba(255,255,255,0.95);
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            z-index: 20;
+        }
+        #msg h2 { margin: 0 0 10px 0; color: #e74c3c; }
+        #msg p { margin: 5px 0; color: #333; font-weight: bold; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="score-container">
+            <div id="score">0</div>
+            <div id="high-score">최고 기록: 없음</div>
+        </div>
+        <div id="msg">
+            <h2 id="msg-title">게임 오버!</h2>
+            <p id="msg-desc">화면을 터치하여 다시 시작</p>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreElement = document.getElementById('score');
+const highScoreElement = document.getElementById('high-score');
+const msgElement = document.getElementById('msg');
+const msgTitle = document.getElementById('msg-title');
+const msgDesc = document.getElementById('msg-desc');
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth > 500 ? 500 : window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+let score = 0;
+let highScore = localStorage.getItem('brickScore') || 0;
+let highScoreName = localStorage.getItem('brickName') || "플레이어";
+let speed = 2.5;
+let gameActive = false;
+let boxes = [];
+const boxHeight = 45;
+let animationId;
+
+// 초기 최고기록 표시 업데이트
+function updateHighScoreUI() {
+    if (highScore > 0) {
+        highScoreElement.innerText = `BEST: ${highScoreName} (${highScore}점)`;
+    } else {
+        highScoreElement.innerText = `최고 기록 없음`;
+    }
+}
+updateHighScoreUI();
+
+let currentBox = { x: 0, y: 0, width: canvas.width * 0.6, dir: 1 };
+
+function init() {
+    score = 0;
+    speed = 3;
+    gameActive = true;
+    msgElement.style.display = 'none';
+    scoreElement.innerText = score;
+    
+    const initialWidth = canvas.width * 0.6;
+    boxes = [{
+        x: (canvas.width - initialWidth) / 2,
+        y: canvas.height - boxHeight - 50,
+        width: initialWidth
+    }];
+    
+    createNewBox();
+    if (animationId) cancelAnimationFrame(animationId);
+    animate();
+}
+
+function createNewBox() {
+    const lastBox = boxes[boxes.length - 1];
+    currentBox.x = 0;
+    currentBox.y = lastBox.y - boxHeight;
+    currentBox.width = lastBox.width;
+    currentBox.dir = speed * (Math.random() > 0.5 ? 1 : -1);
+}
+
+function dropBox() {
+    if (!gameActive) return;
+
+    const lastBox = boxes[boxes.length - 1];
+    const delta = currentBox.x - lastBox.x;
+    const overlap = lastBox.width - Math.abs(delta);
+
+    if (overlap <= 0) {
+        gameOver();
+        return;
+    }
+
+    const newBox = {
+        x: delta > 0 ? currentBox.x : lastBox.x,
+        y: currentBox.y,
+        width: overlap
+    };
+
+    boxes.push(newBox);
+    score++;
+    scoreElement.innerText = score;
+    speed += 0.12;
+    
+    if (boxes.length > 5) {
+        const scrollY = boxHeight;
+        boxes.forEach(b => b.y += scrollY);
+        currentBox.y += scrollY;
+    }
+    createNewBox();
+}
+
+function gameOver() {
+    gameActive = false;
+    
+    // 최고 기록 달성 여부 확인
+    if (score > highScore) {
+        // 약간의 딜레이 후 입력창 표시 (애니메이션 멈춘 후)
+        setTimeout(() => {
+            const name = prompt("축하합니다! 최고 기록입니다.\n이름을 입력하세요:", "플레이어") || "익명";
+            highScore = score;
+            highScoreName = name;
+            localStorage.setItem('brickScore', highScore);
+            localStorage.setItem('brickName', highScoreName);
+            updateHighScoreUI();
+            showGameOverMsg();
+        }, 100);
+    } else {
+        showGameOverMsg();
+    }
+}
+
+function showGameOverMsg() {
+    msgTitle.innerText = "게임 오버!";
+    msgDesc.innerText = "화면을 터치하여 다시 시작";
+    msgElement.style.display = 'block';
+}
+
+function drawBrick(x, y, width, height) {
+    ctx.save();
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = '#5D2E0C';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, width, height);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.fillRect(x, y, width, 4);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillRect(x, y + height - 4, width, 4);
+    ctx.restore();
+}
+
+function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    boxes.forEach(box => drawBrick(box.x, box.y, box.width, boxHeight));
+
+    if (gameActive) {
+        currentBox.x += currentBox.dir;
+        if (currentBox.x + currentBox.width > canvas.width || currentBox.x < 0) {
+            currentBox.dir *= -1;
+            currentBox.x = currentBox.x < 0 ? 0 : canvas.width - currentBox.width;
+        }
+        drawBrick(currentBox.x, currentBox.y, currentBox.width, boxHeight);
+    }
+    animationId = requestAnimationFrame(animate);
+}
+
+// 이벤트 리스너
+const handleAction = (e) => {
+    if (!gameActive && msgElement.style.display === 'block') {
+        init();
+    } else {
+        dropBox();
+    }
+};
+
+window.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    handleAction();
+}, { passive: false });
+
+window.addEventListener('mousedown', (e) => {
+    handleAction();
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') handleAction();
+});
+
+// 초기 실행 (시작 화면)
+msgTitle.innerText = "벽돌 쌓기 게임";
+msgDesc.innerText = "화면을 터치하여 시작!";
+msgElement.style.display = 'block';
+animate();
+</script>
+</body>
+</html>
